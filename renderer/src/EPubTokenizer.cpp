@@ -1057,8 +1057,19 @@ auto EPubTokenizer::interpret(pugi::xml_node node) -> bool {
                 break;
 
             case Tag::BLOCKQUOTE:
-                if (tokenizingStarted_ && closeTextToken()) {
-                    return false;
+                if (tokenizingStarted_) {
+                    if (closeTextToken()) {
+                        return false;
+                    }
+                    if (!beginningOfPage_) {
+                        Token &newToken = tokens_.getNextAvailable();
+                        newToken.streamPlace = {currentStreamOffset_, currentSpineIdx_};
+                        newToken.tokenId = TokenId::NEWLINE;
+
+                        lastToken_ = nullptr;
+
+                        addTokenToPage(newToken, "\n", 1);
+                    }
                 }
 
                 blockquoteLevel_ += 1;
@@ -1118,16 +1129,14 @@ auto EPubTokenizer::interpret(pugi::xml_node node) -> bool {
                         return false;
                     }
 
-                    if (listLevel_ >= 0) {
-                        if (!beginningOfPage_) {
-                            Token &newToken = tokens_.getNextAvailable();
-                            newToken.streamPlace = {currentStreamOffset_, currentSpineIdx_};
-                            newToken.tokenId = TokenId::NEWLINE;
+                    if (!beginningOfPage_) {
+                        Token &newToken = tokens_.getNextAvailable();
+                        newToken.streamPlace = {currentStreamOffset_, currentSpineIdx_};
+                        newToken.tokenId = TokenId::NEWLINE;
 
-                            lastToken_ = nullptr;
+                        lastToken_ = nullptr;
 
-                            addTokenToPage(newToken, "\n", 1);
-                        }
+                        addTokenToPage(newToken, "\n", 1);
                     }
                 }
 
@@ -1145,16 +1154,15 @@ auto EPubTokenizer::interpret(pugi::xml_node node) -> bool {
                     if (closeTextToken()) {
                         return false;
                     }
-                    if (listLevel_ >= 0) {
-                        if (!beginningOfPage_) {
-                            Token &newToken = tokens_.getNextAvailable();
-                            newToken.streamPlace = {currentStreamOffset_, currentSpineIdx_};
-                            newToken.tokenId = TokenId::NEWLINE;
 
-                            lastToken_ = nullptr;
+                    if (!beginningOfPage_) {
+                        Token &newToken = tokens_.getNextAvailable();
+                        newToken.streamPlace = {currentStreamOffset_, currentSpineIdx_};
+                        newToken.tokenId = TokenId::NEWLINE;
 
-                            addTokenToPage(newToken, "\n", 1);
-                        }
+                        lastToken_ = nullptr;
+
+                        addTokenToPage(newToken, "\n", 1);
                     }
                 }
 

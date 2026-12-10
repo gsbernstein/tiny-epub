@@ -635,3 +635,82 @@ TEST_CASE("Renderer wraps words split by formatting as a unit", "[renderer][ital
         CHECK(display.draws().front().text == pageFirstTexts[page - 1]);
     }
 }
+
+TEST_CASE("Renderer breaks lines and preserves margins before lists and blockquotes",
+          "[renderer][list]") {
+    RecordingDisplay display(600, 800, FONT_PATH.c_str(), 16);
+    FontHandle fontHandle{display.defaultFont()};
+    const RendererDisplayRect rect{30, 30, 190, 260};
+    Renderer renderer(display, RendererDisplayRect{0, 0, 600, 800}, fontHandle);
+    renderer.setRect(rect);
+    renderer.setStream(openEpubStream("list_after_inline.epub"));
+
+    struct PageDraw {
+        int page;
+        RecordingDisplay::Draw draw;
+    };
+    std::vector<PageDraw> allDraws;
+
+    auto [nextPlace, darkPercent] = renderer.renderFirstPage();
+    (void)darkPercent;
+    for (int page = 0; page < 50; page++) {
+        for (const auto &draw : display.draws()) {
+            allDraws.push_back({page, draw});
+        }
+        if (renderer.atEndOfFile()) {
+            break;
+        }
+        display.clearDraws();
+        std::tie(nextPlace, std::ignore) = renderer.renderPage(nextPlace);
+    }
+    REQUIRE(renderer.atEndOfFile());
+    REQUIRE_FALSE(allDraws.empty());
+
+    auto findPageDraw = [&](const std::string &needle) -> const PageDraw * {
+        for (const auto &pd : allDraws) {
+            if (pd.draw.text.find(needle) != std::string::npos) {
+                return &pd;
+            }
+        }
+        return nullptr;
+    };
+    auto pos = [](const PageDraw *pd) { return std::pair<int, int16_t>{pd->page, pd->draw.y}; };
+
+    const PageDraw *alsoDraw = findPageDraw("Also available");
+    const PageDraw *wattsDraw = findPageDraw("Watts:");
+    const PageDraw *starfishDraw = findPageDraw("Starfish");
+    const PageDraw *year2000Draw = findPageDraw("(2000)");
+    REQUIRE(alsoDraw != nullptr);
+    REQUIRE(wattsDraw != nullptr);
+    REQUIRE(starfishDraw != nullptr);
+    REQUIRE(year2000Draw != nullptr);
+    CHECK(alsoDraw->draw.x == rect.x);
+    CHECK(pos(wattsDraw) < pos(starfishDraw));
+
+    const PageDraw *orderedDraw = findPageDraw("Ordered intro:");
+    const PageDraw *firstItemDraw = findPageDraw("First");
+    REQUIRE(orderedDraw != nullptr);
+    REQUIRE(firstItemDraw != nullptr);
+    CHECK(orderedDraw->draw.x == rect.x);
+    CHECK(pos(orderedDraw) < pos(firstItemDraw));
+
+    const PageDraw *quoteIntroDraw = findPageDraw("Quote intro:");
+    const PageDraw *quotedDraw = findPageDraw("Quoted");
+    REQUIRE(quoteIntroDraw != nullptr);
+    REQUIRE(quotedDraw != nullptr);
+    CHECK(quoteIntroDraw->draw.x == rect.x);
+    CHECK(pos(quoteIntroDraw) < pos(quotedDraw));
+
+    for (const auto &pd : allDraws) {
+        std::string trimmed = pd.draw.text;
+        while (!trimmed.empty() && trimmed.back() == ' ') {
+            trimmed.pop_back();
+        }
+        if (!trimmed.empty()) {
+            INFO("page " << pd.page << " text '" << trimmed << "' at x=" << pd.draw.x);
+            CHECK(pd.draw.x >= rect.x);
+            CHECK(pd.draw.x + display.getTextWidth(trimmed.c_str(), fontHandle) <=
+                  rect.x + rect.width);
+        }
+    }
+}

@@ -130,11 +130,13 @@ public:
 
     inline void setLineIndent(uint16_t leftIndent = 0, uint16_t rightIndent = 0) {
         leftIndent_ = leftIndent;
-        lines_[linesTailIdx_].leftIndent = leftIndent_;
-        currentLineWidth_ = leftIndent_;
-
         rightIndent_ = rightIndent;
         maxLineWidth_ = rect_.width - rightIndent;
+
+        if (lines_[linesTailIdx_].tokenCount == 0) {
+            lines_[linesTailIdx_].leftIndent = leftIndent_;
+            currentLineWidth_ = leftIndent_;
+        }
 
         // LOGD(REND_TAG, "Set Line Indent: %" PRIu16 " - %" PRIu16, leftIndent_, rightIndent_);
     }
